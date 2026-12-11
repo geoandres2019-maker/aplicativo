@@ -557,7 +557,7 @@ function doGet(e) {
         // ==========================================
         // GENERADOR DE ARCHIVO index.html CON URL FIJA PARA GITHUB
         // ==========================================
-        function downloadGitHubReadyHTML() {
+        async function downloadGitHubReadyHTML() {
             const inputUrl = document.getElementById('sheets-webhook-url').value.trim() || webhookUrl;
             if (!inputUrl) {
                 showToast('Primero pega tu URL de Google Apps Script en el recuadro de arriba.', 'error');
@@ -570,8 +570,28 @@ function doGet(e) {
             localStorage.setItem('logitime_webhook', inputUrl);
             updateSheetsBadge();
 
-            // Obtener el código HTML completo de esta página e incrustar la URL fija
-            let fullHtml = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+            // Obtener el código fuente HTML limpio (sin duplicar SVGs renderizados)
+            let fullHtml = '';
+            try {
+                const res = await fetch(window.location.href);
+                if (res.ok && !window.location.protocol.startsWith('blob') && !window.location.protocol.startsWith('data')) {
+                    fullHtml = await res.text();
+                }
+            } catch (e) {}
+
+            if (!fullHtml || !fullHtml.includes('DEFAULT_WEBHOOK_URL')) {
+                const clone = document.documentElement.cloneNode(true);
+                // Limpiar SVGs inyectados por Lucide para evitar íconos duplicados al reabrir
+                clone.querySelectorAll('svg[data-lucide]').forEach(svg => {
+                    const iTag = document.createElement('i');
+                    iTag.setAttribute('data-lucide', svg.getAttribute('data-lucide'));
+                    if (svg.getAttribute('class')) iTag.setAttribute('class', svg.getAttribute('class'));
+                    if (svg.id) iTag.id = svg.id;
+                    svg.replaceWith(iTag);
+                });
+                fullHtml = '<!DOCTYPE html>\n' + clone.outerHTML;
+            }
+
             const targetPattern = /const DEFAULT_WEBHOOK_URL = ".*?";/;
             const safeUrl = inputUrl.replace(/"/g, '\\"');
             
@@ -589,7 +609,7 @@ function doGet(e) {
             document.body.removeChild(a);
             URL.revokeObjectURL(url);
 
-            showToast('¡Archivo index.html descargado con tu enlace de Google Sheets ya fijado!', 'success');
+            showToast('¡Archivo index.html limpio descargado con tu URL fijada!', 'success');
         }
 
         // ==========================================
